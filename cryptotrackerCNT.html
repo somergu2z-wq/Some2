@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryptoLog CNT</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #000000;
+            --card: #1a1a1a;
+            --text: #e2e8f0;
+            --accent: #f59e0b;
+            --green: #10b981;
+            --red: #ef4444;
+            --border: #333333;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; min-height:100vh; }
+        .container { max-width:1200px; margin:0 auto; padding:20px; }
+        .header { text-align:center; padding:15px 0; border-bottom:1px solid var(--border); margin-bottom:20px; }
+        .header h1 { color:var(--accent); font-size:2rem; }
+        .tabs { display:flex; gap:8px; margin-bottom:20px; flex-wrap:wrap; }
+        .tab-btn { background:var(--card); border:1px solid var(--border); color:var(--text); padding:10px 20px; border-radius:8px; cursor:pointer; font-size:1rem; transition:0.2s; }
+        .tab-btn.active { background:var(--accent); color:#000; border-color:var(--accent); }
+        .card { background:var(--card); border-radius:12px; padding:20px; margin-bottom:20px; border:1px solid var(--border); position: relative; }
+        table { width:100%; border-collapse:collapse; margin-top:10px; font-size:0.9rem; }
+        th { background:var(--border); padding:10px; text-align:left; font-size:0.9rem; }
+        td { padding:8px; border-bottom:1px solid var(--border); }
+        input, select, button { background:var(--bg); border:1px solid var(--border); color:var(--text); padding:8px 12px; border-radius:6px; margin:3px; font-size:0.9rem; }
+        button { background:var(--accent); color:#000; font-weight:bold; cursor:pointer; border:none; transition:0.2s; }
+        button:hover { opacity:0.9; }
+        button.danger { background:var(--red); }
+        .positive { color:var(--green); }
+        .negative { color:var(--red); }
+        .chart-wrapper { max-width:600px; margin:20px auto; position: relative; }
+        .chart-no-data { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #94a3b8; font-size: 1.2rem; pointer-events: none; z-index: 10; background: rgba(26,26,26,0.9); padding: 10px 20px; border-radius: 8px; }
+        .hidden { display:none !important; }
+        .login-box { max-width:350px; margin:100px auto; text-align:center; }
+        .login-box input { width:100%; font-size:1.2rem; padding:12px; text-align:center; }
+        .flex-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+        .btn-group { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+        .small-input { width:120px; }
+        .currency-badge { background:var(--accent); color:#000; padding:2px 8px; border-radius:4px; font-size:0.8rem; margin-left:8px; }
+        .debug-info { color:#94a3b8; font-size:0.8rem; margin-top:5px; }
+    </style>
+</head>
+<body>
+    <!-- หน้า Login -->
+    <div id="loginPage" class="container">
+        <div class="login-box card">
+            <h2 style="color:var(--accent); margin-bottom:20px;">🔐 เข้าสู่ระบบ</h2>
+            <input type="password" id="pinInput" placeholder="กรอกรหัส PIN" maxlength="4" inputmode="numeric">
+            <button onclick="checkPin()" style="width:100%; margin-top:15px;">เข้าใช้งาน</button>
+            <p style="margin-top:10px; font-size:0.8rem; color:#94a3b8;">(ค่าเริ่มต้น: 1234)</p>
+        </div>
+    </div>
+
+    <!-- หน้าแอปหลัก -->
+    <div id="appPage" class="container hidden">
+        <div class="header">
+            <h1>📊 CryptoLog CNT</h1>
+            <p style="color:#94a3b8;">บันทึกส่วนตัว ปลอดภัย ราคาสด | <span id="headerCurrency"></span></p>
+        </div>
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('tradeLogTab', this)">📝 Trade Log</button>
+            <button class="tab-btn" onclick="switchTab('dashboardTab', this)">📈 Dashboard</button>
+            <button class="tab-btn" onclick="switchTab('settingsTab', this)">⚙️ ตั้งค่า</button>
+        </div>
+
+        <!-- ==================== แท็บ Trade Log ==================== -->
+        <div id="tradeLogTab" class="tab-content">
+            <div class="card">
+                <h3>➕ บันทึกรายการใหม่ <span class="currency-badge" id="inputCurrencyBadge">THB</span></h3>
+                <div class="flex-row">
+                    <input type="date" id="tradeDate">
+                    <input type="time" id="tradeTime" value="12:00">
+                    <select id="tradeCoin">
+                        <option value="BTC">BTC</option>
+                        <option value="ETH">ETH</option>
+                        <option value="BNB">BNB</option>
+                        <option value="ADA">ADA</option>
+                        <option value="SOL">SOL</option>
+                        <option value="DOGE">DOGE</option>
+                        <option value="WEMIX">WEMIX</option>
+                        <option value="ASTER">ASTER</option>
+                    </select>
+                    <select id="tradeType">
+                        <option value="ซื้อ">ซื้อ</option>
+                        <option value="ขาย">ขาย</option>
+                    </select>
+                    <input type="number" id="tradeAmount" placeholder="ปริมาณ" step="any" class="small-input">
+                    <input type="number" id="tradePrice" placeholder="ราคา/หน่วย" step="any" style="width:150px;">
+                    <input type="number" id="tradeFee" placeholder="ค่าธรรมเนียม" step="any" class="small-input">
+                    <button onclick="addTrade()">บันทึก</button>
+                    <small style="color:#94a3b8;">หน่วยตามที่เลือก</small>
+                </div>
+            </div>
+            <div class="card">
+                <div class="flex-row" style="justify-content:space-between; align-items:center;">
+                    <h3>📋 รายการทั้งหมด</h3>
+                    <div class="btn-group">
+                        <button onclick="exportCSV()">⬇️ CSV</button>
+                        <button onclick="backupJSON()">💾 สำรอง JSON</button>
+                        <button onclick="document.getElementById('importFile').click()">📂 นำเข้า JSON</button>
+                        <input type="file" id="importFile" accept=".json" onchange="importJSON(event)" style="display:none;">
+                        <button class="danger" onclick="clearAllData()">🗑️ ล้างทั้งหมด</button>
+                    </div>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table id="tradeTable">
+                        <thead>
+                            <tr>
+                                <th>วันที่</th><th>เวลา</th><th>เหรียญ</th><th>ประเภท</th><th>ปริมาณ</th><th>ราคา/หน่วย</th><th>ค่าธรรมเนียม</th><th>มูลค่ารวม</th><th></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== แท็บ Dashboard ==================== -->
+        <div id="dashboardTab" class="tab-content hidden">
+            <div class="card">
+                <h3>💼 สรุปพอร์ตแยกตามเหรียญ</h3>
+                <div style="overflow-x:auto;" id="summaryTableWrapper">
+                    <table id="summaryTable">
+                        <thead>
+                            <tr>
+                                <th>เหรียญ</th><th>คงเหลือ</th><th>ต้นทุนเฉลี่ย</th><th>ราคาตลาด</th><th>มูลค่าพอร์ต</th><th>กำไรยังไม่เกิด</th><th>%</th><th>กำไรที่เกิดแล้ว</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                        <tfoot></tfoot>
+                    </table>
+                    <p id="noDataMsg" style="text-align:center; color:#94a3b8; display:none; margin-top:20px;">⚠️ ยังไม่มีข้อมูลการซื้อขาย กรุณาเพิ่มรายการใน Trade Log</p>
+                </div>
+            </div>
+            <div class="card">
+                <h3>📊 กราฟสัดส่วนพอร์ต</h3>
+                <div class="chart-wrapper">
+                    <canvas id="pieChart"></canvas>
+                    <div class="chart-no-data" id="pieNoData" style="display:none;">ไม่มีข้อมูล</div>
+                </div>
+            </div>
+            <div class="card">
+                <h3>📊 จำนวนเหรียญที่ถืออยู่</h3>
+                <div class="chart-wrapper">
+                    <canvas id="holdingChart"></canvas>
+                    <div class="chart-no-data" id="holdingNoData" style="display:none;">ไม่มีข้อมูล</div>
+                </div>
+            </div>
+            <div class="card">
+                <h3>📈 กราฟกำไรสะสมที่เกิดขึ้นแล้ว</h3>
+                <div class="chart-wrapper">
+                    <canvas id="cumulativeChart"></canvas>
+                    <div class="chart-no-data" id="cumNoData" style="display:none;">ไม่มีข้อมูล</div>
+                </div>
+                <p class="debug-info" id="cumDebug"></p>
+            </div>
+        </div>
+
+        <!-- ==================== แท็บตั้งค่า ==================== -->
+        <div id="settingsTab" class="tab-content hidden">
+            <div class="card">
+                <h3>💱 เลือกสกุลเงินที่แสดง</h3>
+                <div class="flex-row">
+                    <select id="displayCurrency">
+                        <option value="THB">บาท (THB)</option>
+                        <option value="USD">ดอลลาร์สหรัฐ (USD)</option>
+                    </select>
+                    <button onclick="saveCurrencySetting()">💾 บันทึก</button>
+                </div>
+                <p style="color:#94a3b8; margin-top:8px;">ข้อมูลเทรดถูกเก็บเป็น THB เสมอ ระบบจะแปลงให้อัตโนมัติตามเรทสด</p>
+            </div>
+            <div class="card">
+                <h3>🔑 เปลี่ยนรหัส PIN</h3>
+                <div class="flex-row">
+                    <input type="password" id="oldPin" placeholder="PIN เดิม" maxlength="4" class="small-input">
+                    <input type="password" id="newPin" placeholder="PIN ใหม่" maxlength="4" class="small-input">
+                    <input type="password" id="confirmPin" placeholder="ยืนยัน PIN ใหม่" maxlength="4" class="small-input">
+                    <button onclick="changePin()">เปลี่ยน PIN</button>
+                </div>
+            </div>
+            <div class="card">
+                <h3>💵 ตั้งราคาเหรียญด้วยตนเอง (หน่วย THB)</h3>
+                <p style="color:#94a3b8; margin-bottom:10px;">ใช้สำหรับเหรียญที่ API ไม่มี (เช่น ASTER) ราคามือนี้จะถูกนำไปคำนวณต่อในสกุลเงินที่คุณเลือก</p>
+                <div class="flex-row" id="manualPriceContainer"></div>
+                <button onclick="saveManualPrices()" style="margin-top:10px;">💾 บันทึกราคามือ (THB)</button>
+            </div>
+            <div class="card">
+                <h3>📦 จัดการข้อมูล</h3>
+                <div class="btn-group">
+                    <button onclick="exportCSV()">⬇️ CSV</button>
+                    <button onclick="backupJSON()">💾 สำรอง (JSON)</button>
+                    <button onclick="document.getElementById('importFile2').click()">📂 นำเข้า</button>
+                    <input type="file" id="importFile2" accept=".json" onchange="importJSON(event)" style="display:none;">
+                    <button class="danger" onclick="clearAllData()">🗑️ ล้างข้อมูล</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============ ค่าคงที่ ============
+        const DEFAULT_PIN = "1234";
+        const SUPPORTED_COINS = ["BTC","ETH","BNB","ADA","SOL","DOGE","WEMIX","ASTER"];
+
+        let trades = [];
+        let currentPrices = {};
+        let manualPrices = {};
+        let displayCurrency = "THB";
+        let exchangeRate = 1;
+        const charts = {};
+
+        // ============ โหลด/เซฟข้อมูล ============
+        function loadData() {
+            trades = JSON.parse(localStorage.getItem("cryptoTrades") || "[]");
+            manualPrices = JSON.parse(localStorage.getItem("manualCryptoPrices") || "{}");
+            displayCurrency = localStorage.getItem("displayCurrency") || "THB";
+            document.getElementById("displayCurrency").value = displayCurrency;
+        }
+        function saveTrades() { localStorage.setItem("cryptoTrades", JSON.stringify(trades)); }
+        function saveManualPrices() { localStorage.setItem("manualCryptoPrices", JSON.stringify(manualPrices)); }
+        function saveCurrencySetting() {
+            displayCurrency = document.getElementById("displayCurrency").value;
+            localStorage.setItem("displayCurrency", displayCurrency);
+            alert("เปลี่ยนสกุลเงินเรียบร้อย");
+            renderTradeTable();
+            fetchPrices().then(() => renderDashboard());
+            updateCurrencyBadges();
+        }
+        function updateCurrencyBadges() {
+            const unit = displayCurrency === "THB" ? "THB" : "USD";
+            document.getElementById("headerCurrency").innerText = `แสดงผลเป็น ${unit}`;
+            document.getElementById("inputCurrencyBadge").innerText = unit;
+        }
+
+        // ============ หน้า Login ============
+        function checkPin() {
+            const pin = document.getElementById("pinInput").value;
+            if (pin === (localStorage.getItem("appPIN") || DEFAULT_PIN)) {
+                document.getElementById("loginPage").classList.add("hidden");
+                document.getElementById("appPage").classList.remove("hidden");
+                const now = new Date();
+                document.getElementById("tradeDate").valueAsDate = now;
+                document.getElementById("tradeTime").value = now.toTimeString().slice(0,5);
+                loadData();
+                updateCurrencyBadges();
+                renderTradeTable();
+                renderManualPriceInputs();
+                fetchPrices();
+            } else {
+                alert("รหัส PIN ไม่ถูกต้อง");
+            }
+        }
+
+        // ============ สลับแท็บ ============
+        function switchTab(tabId, btn) {
+            document.querySelectorAll(".tab-content").forEach(el => el.classList.add("hidden"));
+            document.getElementById(tabId).classList.remove("hidden");
+            document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            if (tabId === "dashboardTab") {
+                fetchPrices().then(() => renderDashboard()).catch(err => {
+                    console.error("Dashboard error:", err);
+                    renderDashboard();
+                });
+            }
+            if (tabId === "settingsTab") {
+                renderManualPriceInputs();
+            }
+        }
+
+        // ============ การแปลงสกุลเงิน ============
+        function convertFromTHB(thbAmount) {
+            if (displayCurrency === "THB") return thbAmount;
+            return thbAmount * exchangeRate;
+        }
+        function convertToTHB(displayAmount) {
+            if (displayCurrency === "THB") return displayAmount;
+            return displayAmount / exchangeRate;
+        }
+        function formatNumber(value, decimals = 2) {
+            return value.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+        }
+
+        // ============ Trade Log ============
+        function addTrade() {
+            const date = document.getElementById("tradeDate").value;
+            const time = document.getElementById("tradeTime").value || "12:00";
+            const coin = document.getElementById("tradeCoin").value;
+            const type = document.getElementById("tradeType").value;
+            const amount = parseFloat(document.getElementById("tradeAmount").value);
+            const priceDisplay = parseFloat(document.getElementById("tradePrice").value);
+            const feeDisplay = parseFloat(document.getElementById("tradeFee").value) || 0;
+            if (!date || !amount || !priceDisplay) return alert("กรุณากรอกข้อมูลให้ครบ");
+
+            const dateTime = `${date}T${time}:00`;
+            const priceTHB = convertToTHB(priceDisplay);
+            const feeTHB = convertToTHB(feeDisplay);
+            const totalValueTHB = type === "ซื้อ" ? amount * priceTHB + feeTHB : amount * priceTHB - feeTHB;
+            trades.push({ dateTime, date, time, coin, type, amount, price: priceTHB, fee: feeTHB, totalValue: totalValueTHB });
+            saveTrades();
+            renderTradeTable();
+            document.getElementById("tradeAmount").value = "";
+            document.getElementById("tradePrice").value = "";
+            document.getElementById("tradeFee").value = "";
+        }
+
+        function renderTradeTable() {
+            const tbody = document.querySelector("#tradeTable tbody");
+            tbody.innerHTML = "";
+            trades.forEach((t, idx) => {
+                const row = tbody.insertRow();
+                const priceShow = convertFromTHB(t.price);
+                const feeShow = convertFromTHB(t.fee);
+                const totalShow = convertFromTHB(t.totalValue);
+                row.innerHTML = `
+                    <td>${t.date}</td>
+                    <td>${t.time || '12:00'}</td>
+                    <td>${t.coin}</td>
+                    <td>${t.type}</td>
+                    <td>${t.amount}</td>
+                    <td>${formatNumber(priceShow)}</td>
+                    <td>${formatNumber(feeShow)}</td>
+                    <td class="${t.totalValue >= 0 ? 'positive' : 'negative'}">${formatNumber(totalShow)}</td>
+                    <td><button class="danger" onclick="deleteTrade(${idx})">ลบ</button></td>
+                `;
+            });
+        }
+
+        function deleteTrade(index) {
+            if (confirm("ลบรายการนี้?")) {
+                trades.splice(index, 1);
+                saveTrades();
+                renderTradeTable();
+            }
+        }
+
+        // ============ Export / Import ============
+        function exportCSV() {
+            if (trades.length === 0) return alert("ไม่มีข้อมูล");
+            let csv = "วันที่,เวลา,เหรียญ,ประเภท,ปริมาณ,ราคา/หน่วย,ค่าธรรมเนียม,มูลค่ารวม\n";
+            trades.forEach(t => {
+                csv += `${t.date},${t.time || '12:00'},${t.coin},${t.type},${t.amount},${t.price},${t.fee},${t.totalValue}\n`;
+            });
+            const blob = new Blob([csv], {type: "text/csv"});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a"); a.href = url; a.download = "crypto_trades.csv"; a.click();
+        }
+
+        function backupJSON() {
+            const blob = new Blob([JSON.stringify(trades, null, 2)], {type: "application/json"});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a"); a.href = url; a.download = "crypto_backup.json"; a.click();
+        }
+
+        function importJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (!Array.isArray(data)) throw new Error("รูปแบบไม่ถูกต้อง");
+                    if (confirm(`พบ ${data.length} รายการ ต้องการแทนที่ข้อมูลทั้งหมดหรือไม่?`)) {
+                        trades = data;
+                        trades.forEach(t => {
+                            if (!t.time) t.time = "12:00";
+                            if (!t.dateTime) t.dateTime = `${t.date}T${t.time}:00`;
+                        });
+                        saveTrades();
+                        renderTradeTable();
+                        alert("นำเข้าสำเร็จ");
+                    }
+                } catch (err) { alert("ไฟล์ไม่ถูกต้อง"); }
+            };
+            reader.readAsText(file);
+            event.target.value = "";
+        }
+
+        function clearAllData() {
+            if (confirm("ลบข้อมูลเทรดทั้งหมด? การกระทำนี้ไม่สามารถกู้คืนได้")) {
+                trades = [];
+                saveTrades();
+                renderTradeTable();
+            }
+        }
+
+        // ============ ราคา ============
+        async function fetchPrices() {
+            try {
+                let usdThbRate = 35;
+                try {
+                    const res = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=tether&vs_currencies=thb");
+                    const data = await res.json();
+                    if (data.tether?.thb) usdThbRate = data.tether.thb;
+                } catch (e) { console.warn("ดึง USD/THB ไม่ได้ ใช้ 35"); }
+                exchangeRate = 1 / usdThbRate;
+
+                const binanceSymbols = ["BTCUSDT","ETHUSDT","BNBUSDT","ADAUSDT","SOLUSDT","DOGEUSDT","WEMIXUSDT"];
+                const binanceRes = await fetch(`https://api.binance.com/api/v3/ticker/price?symbols=${JSON.stringify(binanceSymbols)}`);
+                const binanceData = await binanceRes.json();
+                const usdtPrices = {};
+                binanceData.forEach(item => {
+                    const sym = item.symbol.replace("USDT","");
+                    usdtPrices[sym] = parseFloat(item.price);
+                });
+                currentPrices.BTC = (usdtPrices.BTC || 0) * usdThbRate;
+                currentPrices.ETH = (usdtPrices.ETH || 0) * usdThbRate;
+                currentPrices.BNB = (usdtPrices.BNB || 0) * usdThbRate;
+                currentPrices.ADA = (usdtPrices.ADA || 0) * usdThbRate;
+                currentPrices.SOL = (usdtPrices.SOL || 0) * usdThbRate;
+                currentPrices.DOGE = (usdtPrices.DOGE || 0) * usdThbRate;
+                currentPrices.WEMIX = (usdtPrices.WEMIX || 0) * usdThbRate;
+                currentPrices.ASTER = 0;
+
+                // Fallback CoinGecko สำหรับเหรียญที่อาจไม่มีใน Binance
+                try {
+                    const cgRes = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=cardano,solana,dogecoin,wemix-token&vs_currencies=thb");
+                    const cgData = await cgRes.json();
+                    if (!currentPrices.ADA && cgData.cardano?.thb) currentPrices.ADA = cgData.cardano.thb;
+                    if (!currentPrices.SOL && cgData.solana?.thb) currentPrices.SOL = cgData.solana.thb;
+                    if (!currentPrices.DOGE && cgData.dogecoin?.thb) currentPrices.DOGE = cgData.dogecoin.thb;
+                    if (!currentPrices.WEMIX && cgData['wemix-token']?.thb) currentPrices.WEMIX = cgData['wemix-token'].thb;
+                } catch (e) {}
+
+                console.log("ราคาล่าสุด:", currentPrices, "Rate:", exchangeRate);
+            } catch (e) {
+                console.error("ดึงราคาไม่สำเร็จ:", e);
+            }
+        }
+
+        function getDisplayPrice(coin) {
+            const thbPrice = (manualPrices[coin] !== undefined && manualPrices[coin] !== "") ? Number(manualPrices[coin]) : (currentPrices[coin] || 0);
+            return convertFromTHB(thbPrice);
+        }
+
+        // ============ Manual Price ============
+        function renderManualPriceInputs() {
+            const container = document.getElementById("manualPriceContainer");
+            container.innerHTML = "";
+            SUPPORTED_COINS.forEach(coin => {
+                const div = document.createElement("div");
+                div.style.display = "flex"; div.style.alignItems = "center"; div.style.gap = "5px";
+                div.innerHTML = `
+                    <span style="width:50px;">${coin}</span>
+                    <input type="number" id="mp_${coin}" value="${manualPrices[coin] || ''}" placeholder="THB" step="any" class="small-input">
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        function saveManualPrices() {
+            SUPPORTED_COINS.forEach(coin => {
+                const val = document.getElementById("mp_"+coin)?.value;
+                if (val !== "" && !isNaN(val)) {
+                    manualPrices[coin] = val;
+                } else {
+                    delete manualPrices[coin];
+                }
+            });
+            saveManualPrices();
+            alert("บันทึกราคามือ (THB) เรียบร้อย");
+        }
+
+        // ============ เปลี่ยน PIN ============
+        function changePin() {
+            const old = document.getElementById("oldPin").value;
+            const newP = document.getElementById("newPin").value;
+            const confirmP = document.getElementById("confirmPin").value;
+            const currentPin = localStorage.getItem("appPIN") || DEFAULT_PIN;
+            if (old !== currentPin) return alert("PIN เดิมไม่ถูกต้อง");
+            if (newP.length !== 4 || isNaN(newP)) return alert("PIN ใหม่ต้องเป็นตัวเลข 4 หลัก");
+            if (newP !== confirmP) return alert("PIN ใหม่กับยืนยันไม่ตรงกัน");
+            localStorage.setItem("appPIN", newP);
+            alert("เปลี่ยน PIN สำเร็จ");
+            document.getElementById("oldPin").value = document.getElementById("newPin").value = document.getElementById("confirmPin").value = "";
+        }
+
+        // ============ Dashboard ============
+        function renderDashboard() {
+            console.log("renderDashboard called. Trades count:", trades.length);
+            const summary = {};
+            trades.forEach(t => {
+                if (!summary[t.coin]) summary[t.coin] = { buyVol:0, buyCost:0, sellVol:0, sellRevenue:0 };
+                if (t.type === "ซื้อ") {
+                    summary[t.coin].buyVol += t.amount;
+                    summary[t.coin].buyCost += t.totalValue;
+                } else {
+                    summary[t.coin].sellVol += t.amount;
+                    summary[t.coin].sellRevenue += t.totalValue;
+                }
+            });
+
+            const coins = Object.keys(summary);
+            const hasData = coins.length > 0;
+            document.getElementById("noDataMsg").style.display = hasData ? "none" : "block";
+
+            const tbody = document.querySelector("#summaryTable tbody");
+            tbody.innerHTML = "";
+            let totalPortVal = 0, totalUnreal = 0, totalReal = 0;
+            const portfolioData = [];
+            const holdingData = [];
+
+            if (hasData) {
+                coins.forEach(coin => {
+                    const s = summary[coin];
+                    const remain = s.buyVol - s.sellVol;
+                    if (remain <= 0) return;
+                    const avgCostTHB = s.buyVol > 0 ? s.buyCost / s.buyVol : 0;
+                    const remainCostTHB = remain * avgCostTHB;
+                    const mktPriceTHB = (manualPrices[coin] !== undefined && manualPrices[coin] !== "") ? Number(manualPrices[coin]) : (currentPrices[coin] || 0);
+                    const portValTHB = remain * mktPriceTHB;
+                    const unrealPL_THB = portValTHB - remainCostTHB;
+                    const percent = remainCostTHB ? (unrealPL_THB / remainCostTHB * 100) : 0;
+                    const realizedPL_THB = s.sellRevenue - (s.sellVol * avgCostTHB);
+
+                    const avgCostShow = convertFromTHB(avgCostTHB);
+                    const mktPriceShow = convertFromTHB(mktPriceTHB);
+                    const portValShow = convertFromTHB(portValTHB);
+                    const unrealPLShow = convertFromTHB(unrealPL_THB);
+                    const realizedPLShow = convertFromTHB(realizedPL_THB);
+
+                    totalPortVal += portValShow;
+                    totalUnreal += unrealPLShow;
+                    totalReal += realizedPLShow;
+                    portfolioData.push({ coin, value: portValShow });
+                    holdingData.push({ coin, remain });
+
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td><b>${coin}</b></td>
+                        <td>${remain.toFixed(6)}</td>
+                        <td>${formatNumber(avgCostShow)}</td>
+                        <td>${formatNumber(mktPriceShow)}</td>
+                        <td>${formatNumber(portValShow)}</td>
+                        <td class="${unrealPLShow>=0?'positive':'negative'}">${formatNumber(unrealPLShow)}</td>
+                        <td class="${percent>=0?'positive':'negative'}">${percent.toFixed(2)}%</td>
+                        <td class="${realizedPLShow>=0?'positive':'negative'}">${formatNumber(realizedPLShow)}</td>
+                    `;
+                });
+
+                document.querySelector("#summaryTable tfoot").innerHTML = `
+                    <tr style="font-weight:bold; background:var(--border);">
+                        <td>รวม</td><td></td><td></td><td></td>
+                        <td>${formatNumber(totalPortVal)}</td>
+                        <td class="${totalUnreal>=0?'positive':'negative'}">${formatNumber(totalUnreal)}</td><td></td>
+                        <td class="${totalReal>=0?'positive':'negative'}">${formatNumber(totalReal)}</td>
+                    </tr>
+                `;
+            } else {
+                document.querySelector("#summaryTable tfoot").innerHTML = "";
+            }
+
+            // ฟังก์ชันช่วยสร้างกราฟ
+            function drawChart(canvasId, noDataId, chartKey, type, labels, data, options) {
+                const ctx = document.getElementById(canvasId)?.getContext('2d');
+                if (!ctx) return;
+                const noDataEl = document.getElementById(noDataId);
+                if (charts[chartKey] && typeof charts[chartKey].destroy === 'function') {
+                    charts[chartKey].destroy();
+                }
+                if (data.length === 0 || (type === 'pie' && data.every(v => v === 0))) {
+                    noDataEl.style.display = 'block';
+                    charts[chartKey] = new Chart(ctx, { type: type, data: { labels: [], datasets: [] } });
+                } else {
+                    noDataEl.style.display = 'none';
+                    charts[chartKey] = new Chart(ctx, {
+                        type: type,
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                data: data,
+                                ...options.dataset
+                            }]
+                        },
+                        options: options.chartOptions
+                    });
+                }
+            }
+
+            // กราฟพาย (เพิ่มสีที่ 8)
+            drawChart('pieChart', 'pieNoData', 'pie', 'pie',
+                portfolioData.map(d => d.coin),
+                portfolioData.map(d => d.value),
+                {
+                    dataset: {
+                        backgroundColor: ['#f59e0b','#3b82f6','#10b981','#8b5cf6','#ec4899','#06b6d4','#f97316','#eab308'],
+                    },
+                    chartOptions: {
+                        responsive: true,
+                        plugins: { legend: { labels: { color: '#e2e8f0' } } }
+                    }
+                }
+            );
+
+            // กราฟจำนวนเหรียญ
+            drawChart('holdingChart', 'holdingNoData', 'holding', 'bar',
+                holdingData.map(d => d.coin),
+                holdingData.map(d => d.remain),
+                {
+                    dataset: {
+                        label: 'จำนวนคงเหลือ',
+                        backgroundColor: '#f59e0b',
+                    },
+                    chartOptions: {
+                        responsive: true,
+                        scales: {
+                            x: { ticks: { color: '#94a3b8' } },
+                            y: { ticks: { color: '#94a3b8' } }
+                        },
+                        plugins: { legend: { labels: { color: '#e2e8f0' } } }
+                    }
+                }
+            );
+
+            // กราฟกำไรสะสม (เรียงตาม dateTime)
+            const cumCtx = document.getElementById('cumulativeChart').getContext('2d');
+            const cumNoData = document.getElementById('cumNoData');
+            const cumDebug = document.getElementById('cumDebug');
+            if (charts.cumulative && typeof charts.cumulative.destroy === 'function') {
+                charts.cumulative.destroy();
+            }
+            const sorted = [...trades].sort((a,b) => (a.dateTime || a.date).localeCompare(b.dateTime || b.date));
+            let cumSum = 0;
+            const labels = [], dataPoints = [];
+            const coinAvg = {};
+            sorted.forEach(t => {
+                if (!coinAvg[t.coin]) coinAvg[t.coin] = { vol:0, cost:0 };
+                if (t.type === "ซื้อ") {
+                    coinAvg[t.coin].vol += t.amount;
+                    coinAvg[t.coin].cost += t.totalValue;
+                } else {
+                    const avgCost = coinAvg[t.coin].vol > 0 ? coinAvg[t.coin].cost / coinAvg[t.coin].vol : 0;
+                    const r = t.totalValue - (t.amount * avgCost);
+                    cumSum += r;
+                    labels.push(t.dateTime || t.date);
+                    dataPoints.push(convertFromTHB(cumSum));
+                    coinAvg[t.coin].vol -= t.amount;
+                    coinAvg[t.coin].cost -= t.amount * avgCost;
+                }
+            });
+            cumDebug.innerText = `รายการขายที่คำนวณ: ${labels.length} รายการ`;
+            if (labels.length > 0) {
+                cumNoData.style.display = 'none';
+                charts.cumulative = new Chart(cumCtx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: `กำไรสะสม (${displayCurrency})`,
+                            data: dataPoints,
+                            borderColor: '#10b981',
+                            backgroundColor: 'rgba(16,185,129,0.1)',
+                            fill: true, tension: 0.3
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            x: { ticks: { color: '#94a3b8' } },
+                            y: { ticks: { color: '#94a3b8' } }
+                        },
+                        plugins: { legend: { labels: { color: '#e2e8f0' } } }
+                    }
+                });
+            } else {
+                cumNoData.style.display = 'block';
+                charts.cumulative = new Chart(cumCtx, { type: 'line', data: { labels: [], datasets: [] } });
+            }
+        }
+
+        // ============ เริ่มต้น ============
+        loadData();
+        document.getElementById("loginPage").classList.remove("hidden");
+        document.getElementById("appPage").classList.add("hidden");
+    </script>
+</body>
+</html>
